@@ -214,15 +214,16 @@
     function buildTencentAddress(result) {
       const ac = result.address_component || {};
       const fa = result.formatted_addresses || {};
-      const poi = (result.pois && result.pois.length > 0) ? result.pois[0].title : '';
-      const parts = [
-        fa.recommend || '',
-        fa.rough || '',
-        result.address || '',
-        poi || '',
-        `${ac.city || ''}${ac.district || ''}${ac.street || ''}${ac.street_number || ''}`
-      ].filter(Boolean);
-      return parts[0] || '';
+      const nearestPoi = (result.pois && result.pois.length > 0) ? result.pois[0] : null;
+      const streetLine = `${ac.city || ''}${ac.district || ''}${ac.street || ''}${ac.street_number || ''}`.trim();
+      const baseAddress = streetLine || result.address || fa.rough || '';
+      const poiText = nearestPoi ? `附近${nearestPoi.title}` : '';
+      const recommend = fa.recommend || '';
+
+      if (baseAddress && poiText) return `${baseAddress}（${poiText}）`;
+      if (baseAddress) return baseAddress;
+      if (recommend) return recommend;
+      return '';
     }
 
     async function reverseByTencent(lat, lon) {

@@ -31,7 +31,6 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
         # 把 YOUR_TENCENT_KEY 替换成你的真实 Key
-        proxy_pass https://apis.map.qq.com/ws/geocoder/v1/?location=$arg_lat,$arg_lng&get_poi=1&poi_options=address_format%3Dshort%3Bradius%3D200&output=json&key=YOUR_TENCENT_KEY;
+        proxy_pass https://apis.map.qq.com/ws/geocoder/v1/?location=$arg_lat,$arg_lng&get_poi=1&poi_options=radius%3D1000%3Bpolicy%3D1&output=json&key=YOUR_TENCENT_KEY;
     }
 }
-
