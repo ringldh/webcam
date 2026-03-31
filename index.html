@@ -213,17 +213,57 @@
 
     function buildTencentAddress(result) {
       const ac = result.address_component || {};
+      const ad = result.ad_info || {};
       const fa = result.formatted_addresses || {};
       const nearestPoi = (result.pois && result.pois.length > 0) ? result.pois[0] : null;
-      const streetLine = `${ac.city || ''}${ac.district || ''}${ac.street || ''}${ac.street_number || ''}`.trim();
-      const baseAddress = streetLine || result.address || fa.rough || '';
+      const areaLine = `${ad.city || ac.city || ''}${ad.district || ac.district || ''}`.trim();
+      const streetLine = `${ac.street || ''}${ac.street_number || ''}`.trim();
+      const baseAddress = `${areaLine}${streetLine}`.trim() || result.address || fa.rough || '';
       const poiText = nearestPoi ? `附近${nearestPoi.title}` : '';
       const recommend = fa.recommend || '';
 
+      if (streetLine && poiText) return `${areaLine}${streetLine}（${poiText}）`;
+      if (recommend) return recommend;
       if (baseAddress && poiText) return `${baseAddress}（${poiText}）`;
       if (baseAddress) return baseAddress;
-      if (recommend) return recommend;
       return '';
+    }
+
+    function truncateToWidth(ctx, text, maxWidth) {
+      if (ctx.measureText(text).width <= maxWidth) return text;
+      let s = text;
+      while (s.length > 0 && ctx.measureText(`${s}...`).width > maxWidth) {
+        s = s.slice(0, -1);
+      }
+      return s ? `${s}...` : '...';
+    }
+
+    function splitTextToMaxLines(ctx, text, maxWidth, maxLines) {
+      const lines = [];
+      let current = '';
+      let i = 0;
+
+      while (i < text.length) {
+        const ch = text[i];
+        const test = current + ch;
+        if (ctx.measureText(test).width <= maxWidth || current.length === 0) {
+          current = test;
+          i += 1;
+          continue;
+        }
+
+        lines.push(current);
+        current = '';
+
+        if (lines.length === maxLines - 1) {
+          const rest = text.slice(i);
+          lines.push(truncateToWidth(ctx, rest, maxWidth));
+          return lines;
+        }
+      }
+
+      if (current) lines.push(current);
+      return lines.slice(0, maxLines);
     }
 
     async function reverseByTencent(lat, lon) {
@@ -355,22 +395,26 @@
 
       const locationText = locationInput.value.trim() || '未填写地点';
       const timeText = formatTime();
-      const line1 = `地点: ${locationText}`;
-      const line2 = `时间: ${timeText}`;
+      const locationLine = `地点: ${locationText}`;
+      const timeLine = `时间: ${timeText}`;
 
       const pad = Math.max(16, Math.floor(w * 0.03));
       const fontSize = Math.max(22, Math.floor(w * 0.035));
       const lineHeight = Math.round(fontSize * 1.4);
-      const blockH = lineHeight * 2 + pad * 2;
+      ctx.font = `600 ${fontSize}px sans-serif`;
+      const maxTextWidth = w - pad * 2;
+      const locationLines = splitTextToMaxLines(ctx, locationLine, maxTextWidth, 2);
+      const drawLines = [...locationLines, timeLine];
+      const blockH = lineHeight * drawLines.length + pad * 2;
 
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.fillRect(0, h - blockH, w, blockH);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `600 ${fontSize}px sans-serif`;
       ctx.textBaseline = 'top';
-      ctx.fillText(line1, pad, h - blockH + pad);
-      ctx.fillText(line2, pad, h - blockH + pad + lineHeight);
+      drawLines.forEach((line, idx) => {
+        ctx.fillText(line, pad, h - blockH + pad + lineHeight * idx);
+      });
 
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
       if (!blob) {
