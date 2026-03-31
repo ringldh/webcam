@@ -137,9 +137,7 @@
       </div>
 
       <div class="controls">
-        <button id="startBtn">打开摄像头</button>
         <button id="switchBtn" class="secondary">切换前后摄像头</button>
-        <button id="locBtn" class="secondary">获取当前位置</button>
         <button id="shootBtn">拍照并加水印</button>
       </div>
 
@@ -165,9 +163,7 @@
 
   <script>
     const video = document.getElementById('video');
-    const startBtn = document.getElementById('startBtn');
     const switchBtn = document.getElementById('switchBtn');
-    const locBtn = document.getElementById('locBtn');
     const shootBtn = document.getElementById('shootBtn');
     const saveBtn = document.getElementById('saveBtn');
     const shareBtn = document.getElementById('shareBtn');
@@ -211,7 +207,7 @@
         setStatus(`摄像头已开启（${facingMode === 'environment' ? '后置' : '前置'}）`);
       } catch (err) {
         console.error(err);
-        setStatus('打开摄像头失败：请检查浏览器权限或 HTTPS。');
+        setStatus(`摄像头失败(${err.name || 'UnknownError'})：请检查 HTTPS 和相机权限。`);
       }
     }
 
@@ -271,8 +267,16 @@
         setStatus('定位成功，已填充地点。');
       } catch (err) {
         console.error(err);
-        setStatus('定位失败：请开启定位权限，或手动填写地点。');
+        setStatus(`定位失败(${err.name || 'UnknownError'})：请开启定位权限，或手动填写地点。`);
       }
+    }
+
+    async function bootstrap() {
+      if (!window.isSecureContext) {
+        setStatus('当前不是 HTTPS 安全上下文，手机浏览器会拒绝相机/定位权限。');
+        return;
+      }
+      await Promise.allSettled([startCamera(), fillLocation()]);
     }
 
     async function captureAndWatermark() {
@@ -366,16 +370,15 @@
       }
     }
 
-    startBtn.addEventListener('click', startCamera);
     switchBtn.addEventListener('click', async () => {
       facingMode = facingMode === 'environment' ? 'user' : 'environment';
       await startCamera();
     });
-    locBtn.addEventListener('click', fillLocation);
     shootBtn.addEventListener('click', captureAndWatermark);
     saveBtn.addEventListener('click', saveImage);
     shareBtn.addEventListener('click', shareImage);
 
+    window.addEventListener('DOMContentLoaded', bootstrap);
     window.addEventListener('beforeunload', stopStream);
   </script>
 </body>
