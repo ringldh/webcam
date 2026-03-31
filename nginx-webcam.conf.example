@@ -1,0 +1,37 @@
+server {
+    listen 80;
+    server_name cam.yourdomain.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name cam.yourdomain.com;
+
+    # ssl_certificate /etc/letsencrypt/live/cam.yourdomain.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/cam.yourdomain.com/privkey.pem;
+
+    root /var/www/webcam;
+    index index.html;
+
+    # 允许当前站点调用相机和定位
+    add_header Permissions-Policy "camera=(self), geolocation=(self)" always;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 后端代理：前端调用 /api/reverse-geocode?lat=xx&lng=yy
+    location = /api/reverse-geocode {
+        if ($arg_lat = "") { return 400; }
+        if ($arg_lng = "") { return 400; }
+
+        proxy_ssl_server_name on;
+        proxy_set_header Host apis.map.qq.com;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        # 把 YOUR_TENCENT_KEY 替换成你的真实 Key
+        proxy_pass https://apis.map.qq.com/ws/geocoder/v1/?location=$arg_lat,$arg_lng&get_poi=1&poi_options=address_format%3Dshort%3Bradius%3D200&output=json&key=YOUR_TENCENT_KEY;
+    }
+}
+

@@ -38,3 +38,20 @@ powershell -ExecutionPolicy Bypass -File .\allow-firewall-8090.ps1
 
 ## Deploy suggestion
 Deploy this page to HTTPS hosting (for example: Vercel, Netlify, GitHub Pages + custom HTTPS).
+
+## Nginx backend proxy for Tencent key
+- Frontend now calls `/api/reverse-geocode` (same domain).
+- Tencent key is configured in Nginx, not in frontend files.
+- `key.ini` is no longer required.
+
+Use config template:
+- [nginx-webcam.conf.example](C:\Users\jin\Desktop\webcam\nginx-webcam.conf.example)
+
+Minimal steps:
+1. Replace `server_name`, `root`, and `YOUR_TENCENT_KEY` in the template.
+2. Put it into `/etc/nginx/sites-available/` and enable it.
+3. Run:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```

@@ -143,8 +143,6 @@
 
       <label for="locationInput">水印地点（可手动修改，如 xx学院）</label>
       <input id="locationInput" type="text" placeholder="定位后会自动填充，也可手动输入" />
-      <label for="tencentKeyInput">腾讯地图 Key（仅首次填写，会保存在本机浏览器）</label>
-      <input id="tencentKeyInput" type="text" placeholder="填入腾讯位置服务 WebService Key" />
       <div id="status" class="status"></div>
     </section>
 
@@ -171,14 +169,12 @@
     const shareBtn = document.getElementById('shareBtn');
     const statusEl = document.getElementById('status');
     const locationInput = document.getElementById('locationInput');
-    const tencentKeyInput = document.getElementById('tencentKeyInput');
     const resultImg = document.getElementById('resultImg');
     const canvas = document.getElementById('canvas');
 
     let stream = null;
     let facingMode = 'environment';
     let latestBlob = null;
-    const KEY_STORE_NAME = 'webcam.tencent.ws.key';
 
     function setStatus(text) {
       statusEl.textContent = text;
@@ -215,10 +211,6 @@
       }
     }
 
-    function readTencentKey() {
-      return tencentKeyInput.value.trim();
-    }
-
     function buildTencentAddress(result) {
       const ac = result.address_component || {};
       const fa = result.formatted_addresses || {};
@@ -233,49 +225,18 @@
       return parts[0] || '';
     }
 
-    function reverseByTencent(lat, lon) {
-      return new Promise((resolve, reject) => {
-        const key = readTencentKey();
-        if (!key) {
-          reject(new Error('MISSING_TENCENT_KEY'));
-          return;
-        }
-
-        const callbackName = `qqMapJsonp_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-        const script = document.createElement('script');
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error('Tencent timeout'));
-        }, 8000);
-
-        function cleanup() {
-          clearTimeout(timeout);
-          if (window[callbackName]) {
-            delete window[callbackName];
-          }
-          if (script.parentNode) {
-            script.parentNode.removeChild(script);
-          }
-        }
-
-        window[callbackName] = (payload) => {
-          cleanup();
-          if (!payload || payload.status !== 0 || !payload.result) {
-            reject(new Error(`Tencent status ${payload ? payload.status : 'unknown'}`));
-            return;
-          }
-          resolve(buildTencentAddress(payload.result));
-        };
-
-        script.onerror = () => {
-          cleanup();
-          reject(new Error('Tencent network error'));
-        };
-
-        const loc = `${lat},${lon}`;
-        script.src = `https://apis.map.qq.com/ws/geocoder/v1/?location=${encodeURIComponent(loc)}&get_poi=1&poi_options=address_format=short;radius=200&key=${encodeURIComponent(key)}&output=jsonp&callback=${callbackName}`;
-        document.head.appendChild(script);
+    async function reverseByTencent(lat, lon) {
+      const url = `/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lon)}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
       });
+      if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
+      const payload = await res.json();
+      if (!payload || payload.status !== 0 || !payload.result) {
+        throw new Error(`Tencent status ${payload ? payload.status : 'unknown'}`);
+      }
+      return buildTencentAddress(payload.result);
     }
 
     async function reverseByNominatim(lat, lon) {
@@ -370,13 +331,6 @@
     }
 
     async function bootstrap() {
-      const cachedKey = localStorage.getItem(KEY_STORE_NAME);
-      if (cachedKey) {
-        tencentKeyInput.value = cachedKey;
-      } else {
-        setStatus('请先填写腾讯地图 WebService Key，地点解析会更稳定。');
-      }
-
       if (!window.isSecureContext) {
         setStatus('当前不是 HTTPS 安全上下文，手机浏览器会拒绝相机/定位权限。');
         return;
@@ -482,9 +436,6 @@
     shootBtn.addEventListener('click', captureAndWatermark);
     saveBtn.addEventListener('click', saveImage);
     shareBtn.addEventListener('click', shareImage);
-    tencentKeyInput.addEventListener('change', () => {
-      localStorage.setItem(KEY_STORE_NAME, readTencentKey());
-    });
 
     window.addEventListener('DOMContentLoaded', bootstrap);
     window.addEventListener('beforeunload', stopStream);
