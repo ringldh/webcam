@@ -211,25 +211,54 @@
       }
     }
 
-    async function reverseGeocode(lat, lon) {
+    async function reverseByNominatim(lat, lon) {
       const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=zh-CN`;
-      const res = await fetch(url, { method: 'GET' });
-      if (!res.ok) throw new Error('定位解析失败');
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) throw new Error('Nominatim failed');
       const data = await res.json();
       const addr = data.address || {};
 
-      return (
-        addr.university ||
-        addr.school ||
-        addr.college ||
-        addr.amenity ||
-        addr.building ||
-        addr.neighbourhood ||
-        addr.suburb ||
-        data.name ||
-        data.display_name ||
-        ''
-      );
+      const parts = [
+        addr.university || addr.school || addr.college || '',
+        addr.amenity || addr.building || '',
+        addr.road || addr.neighbourhood || addr.suburb || '',
+        addr.city || addr.town || addr.village || '',
+        addr.state || ''
+      ].filter(Boolean);
+
+      return parts.join(' ').trim() || data.name || data.display_name || '';
+    }
+
+    async function reverseByBigDataCloud(lat, lon) {
+      const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=zh`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) throw new Error('BigDataCloud failed');
+      const data = await res.json();
+      const parts = [
+        data.locality || '',
+        data.city || '',
+        data.principalSubdivision || ''
+      ].filter(Boolean);
+      return parts.join(' ').trim();
+    }
+
+    async function reverseGeocode(lat, lon) {
+      const providers = [reverseByNominatim, reverseByBigDataCloud];
+      for (const provider of providers) {
+        try {
+          const text = await provider(lat, lon);
+          if (text) return text;
+        } catch (err) {
+          console.warn(err);
+        }
+      }
+      return '';
     }
 
     function getCurrentPosition() {
@@ -260,11 +289,13 @@
         }
 
         if (!place) {
+          setStatus('已拿到定位，但地址解析服务失败，暂用经纬度显示。');
           place = `纬度 ${latitude.toFixed(6)}, 经度 ${longitude.toFixed(6)}`;
+        } else {
+          setStatus('定位成功，已填充地点。');
         }
 
         locationInput.value = place;
-        setStatus('定位成功，已填充地点。');
       } catch (err) {
         console.error(err);
         setStatus(`定位失败(${err.name || 'UnknownError'})：请开启定位权限，或手动填写地点。`);
